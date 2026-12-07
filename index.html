@@ -649,6 +649,8 @@ const state={
   pvH:{provider:new Set(),review:new Set(),countries:new Set(),deploy:new Set(),langs:new Set(),subs:new Set()},
   pvHopen:null,pvHq:{},pvHFocus:false,pvPopPos:{left:0,top:0},detail:null,detailFrom:null,
   pvSel:new Set(),pvRemoved:{},pvAdded:{},
+  /* 已上线栏目：下发媒资可单独增删，不影响召回结果 */
+  pvDelRemoved:{},pvDelAdded:{},
   pvAddOpen:false,pvAddSel:new Set(),pvAddF:{title:'',provider:'',review:''},
   cfgSel:null
 };
@@ -1152,7 +1154,7 @@ function renderAmModal(){
 
 /* ---------- Modal & Toast ---------- */
 function openModal(html,wide){const m=document.getElementById('modal');m.className='modal'+(wide?' wide':'');m.innerHTML=html;document.getElementById('overlay').classList.add('open');}
-function closeModal(){state.amOpen=false;state.pvHopen=null;state.pvHFocus=false;const pp=document.getElementById('pvPop');if(pp)pp.remove();const tt=document.getElementById('tagTip');if(tt)tt.style.display='none';const m=document.getElementById('modal');m.className='modal';m.innerHTML='';document.getElementById('overlay').classList.remove('open');}
+function closeModal(){state.amOpen=false;state.pvAddOpen=false;state.pvHopen=null;state.pvHFocus=false;const pp=document.getElementById('pvPop');if(pp)pp.remove();const tt=document.getElementById('tagTip');if(tt)tt.style.display='none';const m=document.getElementById('modal');m.className='modal';m.innerHTML='';document.getElementById('overlay').classList.remove('open');}
 function toast(msg,kind='ok'){
   const t=document.createElement('div');t.className='toast '+kind;
   const ico=kind==='ok'?'<svg class="tico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>':'<svg class="tico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>';
@@ -1382,11 +1384,21 @@ function pvPackRows(col){
   const added=state.pvAdded[col.id]||[];
   return pvAllRows(col).filter(m=>!removed.has(m.vid)).concat(added.filter(m=>!removed.has(m.vid)));
 }
+/* 已上线栏目「下发媒资」：在召回池基础上按上线过滤口径生成，再叠加单独的下发增删 */
+function pvDeliverRows(col){
+  let base=pvPackRows(col);
+  if(col.dropMode)base=base.filter(m=>!m.subOnly);
+  const baseIds=new Set(base.map(m=>m.vid));
+  const removed=state.pvDelRemoved[col.id]||new Set();
+  const added=state.pvDelAdded[col.id]||[];
+  return base.filter(m=>!removed.has(m.vid)).concat(added.filter(m=>!removed.has(m.vid)&&!baseIds.has(m.vid)));
+}
+function pvCurrentRows(col){
+  return (col.st==='已上线'&&state.pvTab==='deliver')?pvDeliverRows(col):pvPackRows(col);
+}
 function pvRows(col){
   const H=state.pvH;
-  let base=pvPackRows(col);
-  /* 已上线栏目：「下发媒资」tab 在上线时选择了剔除仅字幕匹配的情况下过滤掉仅字幕匹配行 */
-  if(col.st==='已上线'&&state.pvTab==='deliver'&&col.dropMode)base=base.filter(m=>!m.subOnly);
+  let base=pvCurrentRows(col);
   return base.filter(m=>{
     if(state.pvF.title&&!m.name.toLowerCase().includes(state.pvF.title.toLowerCase()))return false;
     if(state.pvF.id){
@@ -1417,7 +1429,7 @@ function pvTagTipHTML(m){
 }
 /* 表头下拉筛选：可搜索 + 多选 */
 function pvHOpts(key,col){
-  if(key==='countries')return [...new Set(pvPackRows(col).flatMap(m=>m.countries))].sort();
+  if(key==='countries')return [...new Set(pvCurrentRows(col).flatMap(m=>m.countries))].sort();
   return PV_HOPTS[key]||[];
 }
 function pvTh(key,label,col){
@@ -1453,17 +1465,20 @@ function pvModalHTML(col){
   const PER=state.pvSize;
   /* 已上线栏目：区分召回媒资（聚合命中全量）与下发媒资（上线选择剔除仅字幕匹配后的实际下发） */
   const isLive=col.st==='已上线';
+  const editable=col.st==='待确认'||col.st==='已上线';
+  const target=isLive&&state.pvTab==='deliver'?'deliver':'pack';
   const recallSize=pvPackRows(col).length;
-  const deliverSize=col.dropMode?pvPackRows(col).filter(m=>!m.subOnly).length:recallSize;
-  const packSize=isLive?(state.pvTab==='deliver'?deliverSize:recallSize):recallSize;
+  const deliverSize=pvDeliverRows(col).length;
+  const packSize=isLive?(target==='deliver'?deliverSize:recallSize):recallSize;
   const rows=pvRows(col);
   const pages=Math.max(1,Math.ceil(rows.length/PER));
   if(state.pvPage>pages)state.pvPage=pages;
   const pageRows=rows.slice((state.pvPage-1)*PER,state.pvPage*PER);
+  const allSel=editable&&pageRows.length>0&&pageRows.every(m=>state.pvSel.has(m.vid));
   let body='';
   pageRows.forEach(m=>{
-    const tagsHTML=m.tags.slice(0,2).map(t=>`<span class="ttag">${t.t}</span>`).join('')+(m.tags.length>2?`<span class="ttag plus">+${m.tags.length-2}</span>`:'');
-    body+=`<tr>
+    const tagsHTML=(m.tags||[]).slice(0,2).map(t=>`<span class="ttag">${t.t}</span>`).join('')+((m.tags||[]).length>2?`<span class="ttag plus">+${m.tags.length-2}</span>`:'');
+    body+=`<tr>${editable?`<td><input type="checkbox" class="chk" data-action="pvSel" data-id="${m.vid}" ${state.pvSel.has(m.vid)?'checked':''}></td>`:''}
       <td><div class="mcell"><div class="poster" style="background:linear-gradient(135deg,hsl(${m.hue},45%,55%),hsl(${(m.hue+40)%360},55%,35%))"></div><div><div class="mname lk" data-action="pvDetail" data-id="${m.vid}" title="查看媒资详情">${m.name}</div>${m.subOnly?'<span class="subonly-chip" title="该媒资仅字幕语言命中，上线选择剔除时不会下发">仅字幕匹配</span>':''}<div class="mid">VideoID:${m.vid}</div>${m.bundleId?`<div class="mid">BundleID:${m.bundleId}</div>`:''}</div></div></td>
       <td>${m.countries.map(c=>`<span class="chint">${c}</span>`).join('')}</td>
       <td><span class="stpip" style="--c:${STATUS_PIP[m.deploy]||'var(--gray)'}">${m.deploy}</span></td>
@@ -1475,7 +1490,7 @@ function pvModalHTML(col){
       <td>${m.risk?`<span class="risk-tag" title="${m.risk}">${m.risk}</span>`:'<span class="risk-none">无</span>'}</td>
     </tr>`;
   });
-  if(!rows.length){body=`<tr><td colspan="9"><div class="empty">${I.empty}<div>未找到匹配媒资</div></div></td></tr>`;}
+  if(!rows.length){body=`<tr><td colspan="${editable?10:9}"><div class="empty">${I.empty}<div>未找到匹配媒资</div></div></td></tr>`;}
   const fitem=(label,ctrl)=>`<div class="pv-fitem"><label>${label}</label>${ctrl}</div>`;
   const pvFilters=`<div class="pv-filters">
     ${fitem('媒资标题',`<input class="inp" data-action="pvTitle" placeholder="请输入媒资标题" value="${state.pvF.title}">`)}
@@ -1486,15 +1501,21 @@ function pvModalHTML(col){
   const pvTabs=isLive?`<div class="status-tabs pv-tabs">
     <button class="status-tab ${state.pvTab==='deliver'?'':'active'}" data-action="pvTab" data-v="recall">召回媒资<span class="scnt">${recallSize}</span></button>
     <button class="status-tab ${state.pvTab==='deliver'?'active':''}" data-action="pvTab" data-v="deliver">下发媒资<span class="scnt">${deliverSize}</span></button>
-    <span class="pv-tab-note">${col.dropMode?`上线时已选择「剔除仅字幕匹配的媒资」，下发媒资 = 召回媒资 − 仅字幕匹配 ${recallSize-deliverSize} 项`:'上线时选择「保留全部媒资」，下发媒资与召回媒资一致'}</span>
+    <span class="pv-tab-note">${col.dropMode?`上线时已选择「剔除仅字幕匹配的媒资」，下发媒资 = 召回媒资 − 仅字幕匹配 ${recallSize-deliverSize} 项`:'上线时选择「保留全部媒资」，下发媒资与召回媒资一致'} · 两个 tab 均支持增删媒资</span>
+  </div>`:'';
+  const pvActions=editable?`<div class="pv-actions">
+    <button class="btn danger-o" data-action="pvRemove">删除媒资</button>
+    <button class="btn primary" data-action="pvAddOpen">添加媒资</button>
+    <span class="sel-info">已选 <b id="pvSelCount">${state.pvSel.size}</b> 项媒资，勾选后点击【删除媒资】可移出${target==='deliver'?'下发媒资':'媒资包'}</span>
   </div>`:'';
   return `<div class="am-head"><h3>预览媒资 —「${col.tag}」（${col.region} · ${isLive?`召回 ${recallSize} 项 / 下发 ${deliverSize} 项`:`共 ${packSize} 项`}）</h3><button class="am-close" data-action="closeModal" title="关闭">✕</button></div>
   <div class="legend pv-legend">${I.warn}<div>提示：中国政治类违规媒资系统将自动过滤，不可添加至媒资包</div></div>
   ${pvFilters}
   ${pvTabs}
+  ${pvActions}
   <div class="pv-count">${isLive?`当前查看【${state.pvTab==='deliver'?'下发媒资':'召回媒资'}】共 <b>${packSize}</b> 项 · 当前筛选命中 <b>${rows.length}</b> 条`:`媒资包共 <b>${packSize}</b> 项 · 当前筛选命中 <b>${rows.length}</b> 条`}</div>
   <div class="am-table-wrap pv-wrap"><table><thead><tr>
-    <th>媒资信息</th>${pvTh('countries','可用国家',col)}${pvTh('deploy','部署状态',col)}${pvTh('langs','语言',col)}${pvTh('subs','字幕语言',col)}${pvTh('provider','内容商',col)}${pvTh('review','审核结果',col)}<th>标准化标签</th><th>风险标签</th>
+    ${editable?`<th style="width:34px"><input type="checkbox" class="chk" data-action="pvSelAll" ${allSel?'checked':''}></th>`:''}<th>媒资信息</th>${pvTh('countries','可用国家',col)}${pvTh('deploy','部署状态',col)}${pvTh('langs','语言',col)}${pvTh('subs','字幕语言',col)}${pvTh('provider','内容商',col)}${pvTh('review','审核结果',col)}<th>标准化标签</th><th>风险标签</th>
   </tr></thead><tbody>${body}</tbody></table></div>
   <div class="am-pager">
     <span>显示 ${rows.length?((state.pvPage-1)*PER+1):0} 至 ${Math.min(state.pvPage*PER,rows.length)} 项结果，共 ${rows.length} 项</span>
@@ -1505,27 +1526,42 @@ function pvModalHTML(col){
   </div>`;
 }
 /* ---------- 添加媒资（预览媒资包内） ---------- */
-function pvCandidates(col){
+function pvCandidates(col,target){
   const r2=mulberry32(pvSeed(col.id+'add'));
-  const inPack=new Set(pvPackRows(col).map(m=>m.vid));
-  const removed=state.pvRemoved[col.id]||new Set();
+  const inTarget=new Set((target==='deliver'?pvDeliverRows(col):pvPackRows(col)).map(m=>m.vid));
+  const removed=new Set([...(state.pvRemoved[col.id]||[]),...(state.pvDelRemoved[col.id]||[])]);
   const rows=[];const p=x=>String(x).padStart(2,'0');
-  for(let i=0;i<24;i++){
+  const pool=REGION_COUNTRIES[col.region]||[col.region];
+  const rl=REGION_LANG[col.region]||['英语'];
+  for(let i=0;i<32;i++){
     let vid='9cf';for(let k=0;k<14;k++)vid+='0123456789abcdef'[Math.floor(r2()*16)];
-    if(inPack.has(vid)||removed.has(vid))continue;
+    if(inTarget.has(vid)||removed.has(vid))continue;
     const bundleId=r2()<0.75?('XU'+(100000+Math.floor(r2()*900000))):'';
     const review=r2()<0.65?'安全':'敏感';
+    const countries=[pool[Math.floor(r2()*pool.length)]];
+    if(pool.length>1&&r2()<0.45){const ex=pool[Math.floor(r2()*pool.length)];if(!countries.includes(ex))countries.push(ex);}
+    const langs=[rl[Math.floor(r2()*rl.length)]];
+    if(r2()<0.5){const ex=LANGS[Math.floor(r2()*LANGS.length)];if(!langs.includes(ex))langs.push(ex);}
+    const subs=[];
+    if(r2()<0.15)subs.push('无');
+    else{const subPool=SUBS.filter(x=>x!=='无');const subN=1+Math.floor(r2()*2);for(let k=0;k<subN;k++){const ex=subPool[Math.floor(r2()*subPool.length)];if(!subs.includes(ex))subs.push(ex);}}
+    const tags=[{t:col.tag,k:col.type}];
+    const more=2+Math.floor(r2()*3);
+    for(let k=0;k<more;k++){const t=TAG_POOL[Math.floor(r2()*TAG_POOL.length)];if(!tags.some(x=>x.t===t[0]))tags.push({t:t[0],k:t[1]});}
     const dt=new Date(Date.now()-Math.floor(r2()*400)*86400000);
-    rows.push({name:NAMES[Math.floor(r2()*NAMES.length)]||('Title '+(i+1)),vid,bundleId,
+    rows.push({name:NAMES[Math.floor(r2()*NAMES.length)]||('Title '+(i+1)),vid,bundleId,subOnly:false,
       provider:AUTO_PROVIDERS[Math.floor(r2()*AUTO_PROVIDERS.length)],review,
       risk:review==='敏感'?(r2()<0.6?'AE-L2-轻度色情低俗-男女亲热':'AE-L1-轻度暴力'):'',
+      countries,deploy:PV_DEPLOY[Math.floor(r2()*PV_DEPLOY.length)],langs,subs,tags,
+      cat:r2()<0.6?'Movies':'TV Series',score:(r2()*95+1).toFixed(14),
       time:dt.getFullYear()+'-'+p(dt.getMonth()+1)+'-'+p(dt.getDate())+' '+p(dt.getHours())+':'+p(dt.getMinutes())+':'+p(dt.getSeconds()),
       hue:Math.floor(r2()*360)});
   }
   return rows;
 }
 function pvAddRows(col){
-  return pvCandidates(col).filter(m=>{
+  const target=col.st==='已上线'&&state.pvTab==='deliver'?'deliver':'pack';
+  return pvCandidates(col,target).filter(m=>{
     if(state.pvAddF.title&&!m.name.toLowerCase().includes(state.pvAddF.title.toLowerCase()))return false;
     if(state.pvAddF.provider&&m.provider!==state.pvAddF.provider)return false;
     if(state.pvAddF.review&&m.review!==state.pvAddF.review)return false;
@@ -1546,7 +1582,9 @@ function pvAddModalHTML(col){
       <td>${m.time}</td>
     </tr>`;
   });
-  return `<div class="am-head"><h3>添加媒资 —「${col.tag}」（${col.region}）</h3><button class="am-close" data-action="pvAddCancel" title="关闭">✕</button></div>
+  const target=col.st==='已上线'&&state.pvTab==='deliver'?'下发媒资':'媒资包';
+  const allSel=rows.length>0&&rows.every(m=>state.pvAddSel.has(m.vid));
+  return `<div class="am-head"><h3>添加媒资 —「${col.tag}」（${col.region} · 加入${target}）</h3><button class="am-close" data-action="pvAddCancel" title="关闭">✕</button></div>
   <div class="pv-filters">
     ${fitem('媒资标题',`<input class="inp" data-action="pvAddTitle" placeholder="请输入媒资标题" value="${state.pvAddF.title}">`)}
     ${fitem('内容商',`<select class="inp" data-action="pvAddProvider">${optHTML(AUTO_PROVIDERS,state.pvAddF.provider,'全部')}</select>`)}
@@ -1555,11 +1593,11 @@ function pvAddModalHTML(col){
   </div>
   <div class="pv-count">可添加媒资 <b>${rows.length}</b> 项，已选 <b id="pvAddCount">${state.pvAddSel.size}</b> 项</div>
   <div class="am-table-wrap pv-wrap"><table><thead><tr>
-    <th style="width:34px"><input type="checkbox" class="chk" data-action="pvAddSelAll"></th>
+    <th style="width:34px"><input type="checkbox" class="chk" data-action="pvAddSelAll" ${allSel?'checked':''}></th>
     <th>媒资信息</th><th>内容商</th><th>审核结果</th><th>入库时间</th>
   </tr></thead><tbody>${body}</tbody></table></div>
   <div class="am-foot">
-    <span>确认后这些媒资将加入该媒资包</span>
+    <span>确认后这些媒资将加入${target}${target==='下发媒资'?'，召回结果不受影响':''}</span>
     <div class="am-foot-btns">
       <button class="btn" data-action="pvAddCancel">取 消</button>
       <button class="btn primary" data-action="pvAddConfirm" ${state.pvAddSel.size?'':'disabled'}>确认添加</button>
@@ -1757,7 +1795,69 @@ document.addEventListener('click',e=>{
   if(a==='autoSel'){if(el.checked)state.autoSelected.add(id);else state.autoSelected.delete(id);const sc=document.getElementById('autoSelCount');if(sc)sc.textContent=state.autoSelected.size;return;}
   if(a==='autoPg'){const n=+v;if(n>=1){state.autoPage=n;render();}return;}
   if(a==='pvOpen'){state.pvCol=id;state.pvPage=1;state.pvTab='recall';state.pvSel.clear();state.pvAddOpen=false;state.pvAddSel.clear();state.pvF={title:'',id:''};state.pvH={provider:new Set(),review:new Set(),countries:new Set(),deploy:new Set(),langs:new Set(),subs:new Set()};state.pvHopen=null;state.pvHq={};renderPvModal();return;}
-  if(a==='pvTab'){state.pvTab=v;state.pvPage=1;renderPvModal();return;}
+  if(a==='pvTab'){state.pvTab=v;state.pvPage=1;state.pvSel.clear();renderPvModal();return;}
+  /* ----- 预览媒资：删除 / 添加 ----- */
+  if(a==='pvSelAll'){
+    const col=AUTO_COLUMNS.find(c=>c.id===state.pvCol);
+    const rows=pvRows(col).slice((state.pvPage-1)*state.pvSize,state.pvPage*state.pvSize);
+    rows.forEach(m=>{if(el.checked)state.pvSel.add(m.vid);else state.pvSel.delete(m.vid);});
+    const sc=document.getElementById('pvSelCount');if(sc)sc.textContent=state.pvSel.size;
+    return;
+  }
+  if(a==='pvSel'){
+    if(el.checked)state.pvSel.add(id);else state.pvSel.delete(id);
+    const sc=document.getElementById('pvSelCount');if(sc)sc.textContent=state.pvSel.size;
+    return;
+  }
+  if(a==='pvRemove'){
+    if(!state.pvSel.size){toast('请先勾选要删除的媒资','info');return;}
+    const col=AUTO_COLUMNS.find(c=>c.id===state.pvCol);
+    const target=col.st==='已上线'&&state.pvTab==='deliver'?'下发媒资':'媒资包';
+    state.pvAddOpen=false;
+    openModal(`<div class="warn-ico" style="background:var(--red-soft,#fdecea);color:var(--red)">${I.warn}</div><h3>确认删除 ${state.pvSel.size} 项媒资？</h3><p>这些媒资将从「${col.tag}」的<b>${target}</b>中移除。${target==='媒资包'?'下线/忽略的栏目不提供该操作。':'该操作仅调整下发媒资，召回结果不变。'}</p><div class="actions"><button class="btn" data-action="pvRemoveCancel">取消</button><button class="btn danger" data-action="pvRemoveConfirm">确认删除</button></div>`);
+    return;
+  }
+  if(a==='pvRemoveCancel'){renderPvModal();return;}
+  if(a==='pvRemoveConfirm'){
+    const col=AUTO_COLUMNS.find(c=>c.id===state.pvCol);
+    const target=col.st==='已上线'&&state.pvTab==='deliver'?'deliver':'pack';
+    const ids=new Set(state.pvSel);const n=ids.size;
+    if(target==='deliver'){
+      const rm=state.pvDelRemoved[col.id]||(state.pvDelRemoved[col.id]=new Set());
+      ids.forEach(x=>rm.add(x));
+      state.pvDelAdded[col.id]=(state.pvDelAdded[col.id]||[]).filter(m=>!ids.has(m.vid));
+    }else{
+      const rm=state.pvRemoved[col.id]||(state.pvRemoved[col.id]=new Set());
+      ids.forEach(x=>rm.add(x));
+      state.pvAdded[col.id]=(state.pvAdded[col.id]||[]).filter(m=>!ids.has(m.vid));
+    }
+    state.pvSel.clear();renderPvModal();toast(`已从${target==='deliver'?'下发媒资':'媒资包'}删除 ${n} 项媒资`);return;
+  }
+  if(a==='pvAddOpen'){openPvAdd();return;}
+  if(a==='pvAddCancel'){state.pvAddOpen=false;renderPvModal();return;}
+  if(a==='pvAddReset'){state.pvAddF={title:'',provider:'',review:''};state.pvAddSel.clear();renderPvModal();return;}
+  if(a==='pvAddSelAll'){
+    const col=AUTO_COLUMNS.find(c=>c.id===state.pvCol);
+    pvAddRows(col).forEach(m=>{if(el.checked)state.pvAddSel.add(m.vid);else state.pvAddSel.delete(m.vid);});
+    const sc=document.getElementById('pvAddCount');if(sc)sc.textContent=state.pvAddSel.size;
+    return;
+  }
+  if(a==='pvAddSel'){
+    if(el.checked)state.pvAddSel.add(id);else state.pvAddSel.delete(id);
+    const sc=document.getElementById('pvAddCount');if(sc)sc.textContent=state.pvAddSel.size;
+    const btn=document.querySelector('[data-action="pvAddConfirm"]');if(btn)btn.disabled=state.pvAddSel.size===0;
+    return;
+  }
+  if(a==='pvAddConfirm'){
+    const col=AUTO_COLUMNS.find(c=>c.id===state.pvCol);
+    const deliver=col.st==='已上线'&&state.pvTab==='deliver';
+    const chosen=pvAddRows(col).filter(m=>state.pvAddSel.has(m.vid));
+    const key=deliver?'pvDelAdded':'pvAdded';
+    const list=state[key][col.id]||(state[key][col.id]=[]);
+    chosen.forEach(m=>{if(!list.some(x=>x.vid===m.vid))list.push(m);});
+    state.pvAddOpen=false;state.pvAddSel.clear();state.pvPage=1;
+    renderPvModal();toast(`已添加 ${chosen.length} 项媒资到${deliver?'下发媒资':'媒资包'}`);return;
+  }
   if(a==='pvPg'){
     const col=AUTO_COLUMNS.find(c=>c.id===state.pvCol);
     const pages=Math.max(1,Math.ceil(pvRows(col).length/state.pvSize));
