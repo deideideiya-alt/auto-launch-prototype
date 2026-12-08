@@ -643,7 +643,7 @@ const state={
   recLangFilter:new Set(),recSubFilter:new Set(),recCountries:new Set(),
   recColVis:{id:true,status:true,fromStatus:true,region:true,operator:true,time:true,countries:false,category:true,provider:true,review:false,inboundDate:false,payType:true,genre:true,language:true,subtitle:false},
   /* 页面级：launch=上新工作台 auto=自动栏目工作台 */
-  page:'launch',sideOpen:{rec:true},
+  view:'launch',sideOpen:{rec:true},
   autoRegion:'US',autoStatus:'待确认',autoPage:1,autoSelected:new Set(),autoCfg:{},
   pvCol:null,pvPage:1,pvSize:10,pvF:{title:'',id:''},pvTab:'recall',
   pvH:{provider:new Set(),review:new Set(),countries:new Set(),deploy:new Set(),langs:new Set(),subs:new Set()},
@@ -1016,6 +1016,14 @@ function advance(a,r){
   else if(s==='待部署')a.statusByRegion[r]='已部署';
   else if(s==='已部署'){a.statusByRegion[r]='已下线';records.push({id:randomId(),assetId:a.id,name:a.name,region:r,action:'下线',fromStatus:'已部署',time:now(),operator:'当前用户'});}
 }
+function batchGoCommit(sel,skipped){
+  let done=0;
+  sel.forEach(row=>{const s=row.asset.statusByRegion[row.region];if(s==='待打标'||s==='待部署'){advance(row.asset,row.region);done++;}});
+  state.selected.clear();
+  if(done)toast((skipped?'已跳过【待打标】校验，':'')+'批量上线完成：'+done+' 项已推进上线流程',skipped?'info':'ok');
+  else toast('所选项中无可上线的媒资（已部署媒资请使用下线）','info');
+  render();
+}
 function reject(a,r){
   // 不予上线：移出上新池并直接释放（不进入上线记录）
   delete a.statusByRegion[r];
@@ -1181,7 +1189,7 @@ const SICON={
   chev:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'
 };
 function renderSidebar(){
-  const pg=state.page;
+  const pg=state.view;
   const sub=(key,icon,label)=>`<button class="sitem sub ${pg===key?'active':''}" data-action="sideNav" data-v="${key}">${icon}<span>${label}</span></button>`;
   let h=`<div class="side-brand">${SICON.logo}<span>海外媒资</span></div>`;
   h+=`<button class="sitem" data-action="sideDemo">${SICON.dash}<span>Dashboard</span></button>`;
@@ -1699,7 +1707,18 @@ document.addEventListener('click',e=>{
 
   if(a==='pg'){const n=+v;if(n>=1){state.page=n;render();}return;}
 
-  if(a==='go'){const asset=assetById(id);advance(asset,r);toast('已上线：'+asset.name+'（'+r+'）');render();return;}
+  if(a==='go'){
+    const asset=assetById(id);
+    if(asset.statusByRegion[r]==='待打标'){
+      openModal(`<div class="warn-ico">${I.warn}</div><h3>确认跳过【待打标】校验？</h3><p>「${asset.name}」在 <b>${r}</b> 区域仍处于【待打标】状态。确认后将跳过标签校验，直接推进上线流程。</p><div class="actions"><button class="btn" data-action="closeModal">取消</button><button class="btn primary" data-action="confirmSkipTag" data-id="${id}" data-r="${r}">确认</button></div>`);
+      return;
+    }
+    advance(asset,r);toast('已上线：'+asset.name+'（'+r+'）');render();return;
+  }
+  if(a==='confirmSkipTag'){
+    const asset=assetById(id);closeModal();advance(asset,r);
+    toast('已跳过【待打标】校验并上线：'+asset.name+'（'+r+'）','info');render();return;
+  }
   if(a==='down'){
     const asset=assetById(id);
     openModal(`<div class="warn-ico">${I.warn}</div><h3>确认下线该媒资？</h3><p>下线后「${asset.name}」将从 <b>${r}</b> 上新池自动剔除，仅保留在【上线记录】中。该操作不影响其他区域同媒资的上线状态。</p><div class="actions"><button class="btn" data-action="closeModal">取消</button><button class="btn danger" data-action="confirmDown" data-id="${id}" data-r="${r}">确认下线</button></div>`);
@@ -1718,12 +1737,17 @@ document.addEventListener('click',e=>{
     const {rows}=getRows();
     const sel=rows.filter(row=>state.selected.has(row.asset.id));
     if(!sel.length){toast('请先选择媒资','info');return;}
-    let done=0;
-    sel.forEach(row=>{const s=row.asset.statusByRegion[row.region];if(s==='待打标'||s==='待部署'){advance(row.asset,row.region);done++;}});
-    state.selected.clear();
-    if(done)toast('批量上线完成：'+done+' 项已推进上线流程');
-    else toast('所选项中无可上线的媒资（已部署媒资请使用下线）','info');
-    render();return;
+    const untagged=sel.filter(row=>row.asset.statusByRegion[row.region]==='待打标').length;
+    if(untagged){
+      openModal(`<div class="warn-ico">${I.warn}</div><h3>确认跳过【待打标】校验？</h3><p>本次选中的 <b>${sel.length}</b> 项媒资中，有 <b>${untagged}</b> 项为【待打标】。确认后将跳过标签校验，继续上线全部选中媒资。</p><div class="actions"><button class="btn" data-action="closeModal">取消</button><button class="btn primary" data-action="confirmSkipTagBatch">确认</button></div>`);
+      return;
+    }
+    batchGoCommit(sel);return;
+  }
+  if(a==='confirmSkipTagBatch'){
+    const {rows}=getRows();
+    const sel=rows.filter(row=>state.selected.has(row.asset.id));
+    closeModal();batchGoCommit(sel,true);return;
   }
   if(a==='batchReject'){
     const {rows}=getRows();
@@ -1768,7 +1792,7 @@ document.addEventListener('click',e=>{
   if(a==='closeModal'){closeModal();return;}
 
   /* ----- 侧边栏 ----- */
-  if(a==='sideNav'){state.page=v;state.autoSelected.clear();state.openMs=null;closeModal();render();return;}
+  if(a==='sideNav'){state.view=v;state.autoSelected.clear();state.openMs=null;closeModal();render();return;}
   if(a==='sideGroup'){
     if(v==='rec'){state.sideOpen.rec=!state.sideOpen.rec;render();}
     else toast('原型演示：「'+(SIDE_PLACEHOLDER[v]||v)+'」模块本次未开放','info');
@@ -2200,7 +2224,7 @@ function render(){
     document.getElementById('topTabs').style.display='none';
     renderDetail();return;
   }
-  if(state.page==='auto'){
+  if(state.view==='auto'){
     document.getElementById('topTabs').style.display='none';
     renderAuto();
   }else{
