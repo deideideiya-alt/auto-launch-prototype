@@ -285,6 +285,30 @@
   .modal .warn-ico{width:40px;height:40px;border-radius:50%;background:var(--red-bg);color:var(--red);display:flex;align-items:center;justify-content:center;margin:18px auto 4px;}
   .modal .warn-ico svg{width:22px;height:22px;}
   .modal.wide{width:1080px;max-width:96vw;}
+  /* 上线配置弹窗 */
+  .modal.cfg{width:640px;max-width:94vw;}
+  .modal.cfg .am-head{padding:18px 26px 16px;border-bottom:1px solid var(--border);}
+  .modal.cfg .am-head h3{font-size:17px;font-weight:600;}
+  .modal.cfg .cfg-body{padding:22px 26px 6px;display:block;max-height:none;overflow:visible;gap:0;}
+  .modal.cfg .cfg-field{margin-bottom:24px;}
+  .modal.cfg .cfg-label{display:block;font-size:13.5px;font-weight:600;margin-bottom:11px;color:var(--text);}
+  .modal.cfg .cfg-req{color:var(--red);margin-right:3px;}
+  .modal.cfg .cfg-hint{font-size:12px;color:var(--text-3);margin-top:8px;line-height:1.5;}
+  .modal.cfg .cfg-inp{width:100%;height:44px;border:1px solid var(--border-strong);border-radius:7px;background:var(--surface);color:var(--text);font-size:13.5px;padding:0 12px;box-sizing:border-box;}
+  .modal.cfg .cfg-inp::placeholder{color:var(--text-3);opacity:.75;}
+  .modal.cfg .cfg-ms .ms-btn{width:100%;height:44px;border-radius:7px;font-size:13.5px;}
+  .modal.cfg .cfg-ms .ms-panel{top:48px;min-width:100%;box-sizing:border-box;}
+  .modal.cfg .cfg-chip{display:inline-block;padding:3px 9px;border-radius:5px;background:var(--surface-2);border:1px solid var(--border);font-size:12.5px;white-space:nowrap;}
+  .modal.cfg .cfg-radios{display:flex;gap:34px;align-items:center;min-height:44px;}
+  .modal.cfg .cfg-radio{display:flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer;}
+  .modal.cfg .cfg-radio input{accent-color:var(--blue);width:16px;height:16px;}
+  .modal.cfg .cfg-date{position:relative;}
+  .modal.cfg .cfg-date .cfg-inp{padding-right:38px;}
+  .modal.cfg input[type="datetime-local"]::-webkit-calendar-picker-indicator{opacity:0;}
+  .modal.cfg .cfg-date-ico{position:absolute;right:12px;top:12px;width:18px;height:18px;color:var(--text-3);pointer-events:none;}
+  .modal.cfg .cfg-date-ph{position:absolute;left:13px;top:12px;font-size:13.5px;color:var(--text-3);opacity:.75;pointer-events:none;}
+  .modal.cfg .cfg-foot{display:flex;justify-content:flex-end;gap:10px;padding:16px 26px 20px;border-top:1px solid var(--border);}
+  .modal.cfg .cfg-foot .btn{min-width:84px;height:36px;font-size:13px;}
   .am-head{display:flex;align-items:center;justify-content:space-between;padding:14px 20px 2px;}
   .am-head h3{margin:0;padding:0;font-size:15px;}
   .am-close{width:28px;height:28px;border:none;background:transparent;border-radius:6px;color:var(--text-3);font-size:15px;cursor:pointer;}
@@ -492,6 +516,7 @@ function pastDateTime(){const d=new Date(Date.now()-Math.floor(rng()*60)*8640000
 
 /* ---------- Constants ---------- */
 const REGIONS=['US','AU','UK','IN','FR','DE','IT','BE','LATAM(除BR)','BR','ES','PH','VN','TH','ID','MENA','其它国家','LAE'];
+const REGION_LABEL={'US':'美国 / United States','AU':'澳大利亚 / Australia','UK':'英国 / United Kingdom','IN':'印度 / India','FR':'法国 / France','DE':'德国 / Germany','IT':'意大利 / Italy','BE':'比利时 / Belgium','LATAM(除BR)':'拉美（除巴西） / LATAM (ex-BR)','BR':'巴西 / Brazil','ES':'西班牙 / Spain','PH':'菲律宾 / Philippines','VN':'越南 / Vietnam','TH':'泰国 / Thailand','ID':'印度尼西亚 / Indonesia','MENA':'中东北非 / MENA','其它国家':'其它国家 / Others','LAE':'LAE / LAE'};
 const LANGS=['英语','中文','德语','法语','西班牙语','葡萄牙语','意大利语','印地语','日语','韩语','泰语','越南语','印尼语','阿拉伯语','荷兰语','他加禄语'];
 const SUBS=['中文','英文','西班牙语','法语','德语','日语','葡萄牙语','无'];
 const CATS=['电影','剧集','纪录片','动画','综艺','短剧'];
@@ -652,6 +677,8 @@ const state={
   /* 已上线栏目：下发媒资可单独增删，不影响召回结果 */
   pvDelRemoved:{},pvDelAdded:{},
   pvAddOpen:false,pvAddSel:new Set(),pvAddF:{title:'',provider:'',review:''},
+  /* 上线配置弹窗（跳过待打标校验后进入） */
+  onCfgOpen:false,onCfg:{kind:'single',id:null,r:'',skip:true,countries:new Set(),time:'',utc:'no',priority:'',countryOpen:false},
   cfgSel:null
 };
 
@@ -669,7 +696,8 @@ const I={
   filterIco:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>',
   copy:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
   clap:'<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M20.2 6.2l-.5-1.9a1 1 0 0 0-1.2-.7L3.1 7.4a1 1 0 0 0-.7 1.2l.4 1.7 18.4-4.1zM3 12h18v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-7zm4.6 1.5l1 2-1.8.4-1-2 1.8-.4zm4.6-1l1 2-1.8.4-1-2 1.8-.4zm4.6-1l1 2-1.8.4-1-2 1.8-.4z"/></svg>',
-  gear:'<svg class="gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'
+  gear:'<svg class="gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></svg>'
 };
 
 /* ---------- Render: top tabs ---------- */
@@ -1162,13 +1190,73 @@ function renderAmModal(){
 
 /* ---------- Modal & Toast ---------- */
 function openModal(html,wide){const m=document.getElementById('modal');m.className='modal'+(wide?' wide':'');m.innerHTML=html;document.getElementById('overlay').classList.add('open');}
-function closeModal(){state.amOpen=false;state.pvAddOpen=false;state.pvHopen=null;state.pvHFocus=false;const pp=document.getElementById('pvPop');if(pp)pp.remove();const tt=document.getElementById('tagTip');if(tt)tt.style.display='none';const m=document.getElementById('modal');m.className='modal';m.innerHTML='';document.getElementById('overlay').classList.remove('open');}
+function closeModal(){state.amOpen=false;state.pvAddOpen=false;state.onCfgOpen=false;state.pvHopen=null;state.pvHFocus=false;const pp=document.getElementById('pvPop');if(pp)pp.remove();const tt=document.getElementById('tagTip');if(tt)tt.style.display='none';const m=document.getElementById('modal');m.className='modal';m.innerHTML='';document.getElementById('overlay').classList.remove('open');}
 function toast(msg,kind='ok'){
   const t=document.createElement('div');t.className='toast '+kind;
   const ico=kind==='ok'?'<svg class="tico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>':'<svg class="tico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>';
   t.innerHTML=ico+'<span>'+msg+'</span>';
   document.getElementById('toasts').appendChild(t);
   setTimeout(()=>{t.style.opacity='0';t.style.transform='translateY(8px)';t.style.transition='all .3s';setTimeout(()=>t.remove(),300);},2600);
+}
+
+/* ---------- 上线配置弹窗（跳过待打标校验后进入） ---------- */
+function openOnCfg(opts){
+  const r=opts.r||state.region;
+  state.onCfg={kind:opts.kind||'single',id:opts.id||null,r,skip:!!opts.skip,countries:new Set([r]),time:'',utc:'no',priority:'',countryOpen:false};
+  state.onCfgOpen=true;state.openMs=null;
+  renderOnCfgModal();
+}
+function renderOnCfgModal(){
+  const c=state.onCfg;
+  const chips=[...c.countries].map(r=>`<span class="cfg-chip">${REGION_LABEL[r]||r}</span>`).join('');
+  const opts=REGIONS.map(r=>`<label class="ms-opt"><input type="checkbox" data-action="onCountryPick" data-v="${r}" ${c.countries.has(r)?'checked':''}>${REGION_LABEL[r]||r}</label>`).join('');
+  const html=`<div class="am-head"><h3>上线配置</h3><button class="am-close" data-action="closeModal" title="关闭">✕</button></div>
+  <div class="cfg-body">
+    <div class="cfg-field">
+      <label class="cfg-label"><span class="cfg-req">*</span>上线国家</label>
+      <div class="ms cfg-ms ${c.countryOpen?'open':''}" data-mskey="onCountries">
+        <button type="button" class="ms-btn" data-action="onCountryToggle">${chips||'<span class="cfg-chip">请选择上线国家</span>'}<span class="chev">▾</span></button>
+        <div class="ms-panel">${opts}<div class="ms-foot"><button type="button" data-action="onCountryDone">完成</button></div></div>
+      </div>
+      <div class="cfg-hint">已选 ${c.countries.size} 个国家，均已配置时区</div>
+    </div>
+    <div class="cfg-field">
+      <label class="cfg-label"><span class="cfg-req">*</span>上线时间</label>
+      <div class="cfg-date"><input type="datetime-local" class="cfg-inp" data-action="onTime" value="${c.time}" style="${c.time?'':'color:transparent'}">${c.time?'':'<span class="cfg-date-ph">请选择日期</span>'}<span class="cfg-date-ico">${I.cal}</span></div>
+      <div class="cfg-hint">支持选择年月日时分秒，精确到秒</div>
+    </div>
+    <div class="cfg-field">
+      <label class="cfg-label">全球统一时间生效</label>
+      <div class="cfg-radios">
+        <label class="cfg-radio"><input type="radio" name="onUtc" value="no" data-action="onUtc" ${c.utc==='no'?'checked':''}>否（按各国当地时间生效）</label>
+        <label class="cfg-radio"><input type="radio" name="onUtc" value="yes" data-action="onUtc" ${c.utc==='yes'?'checked':''}>是（统一 UTC+0 时区生效）</label>
+      </div>
+      <div class="cfg-hint">按各国默认时区分别生效；未配置时区的国家默认使用 UTC+0</div>
+    </div>
+    <div class="cfg-field">
+      <label class="cfg-label"><span class="cfg-req">*</span>优先级</label>
+      <input type="number" min="1" class="cfg-inp" data-action="onPriority" placeholder="请输入优先级，最小值为1" value="${c.priority}">
+      <div class="cfg-hint">数字越大优先级越高，最小值为 1</div>
+    </div>
+  </div>
+  <div class="cfg-foot"><button class="btn" data-action="closeModal">取消</button><button class="btn primary" data-action="onCfgSubmit">确认上线</button></div>`;
+  openModal(html);
+  document.getElementById('modal').className='modal cfg';
+}
+function onCfgSubmit(){
+  const c=state.onCfg;
+  if(!c.countries.size){toast('请选择上线国家','info');return;}
+  if(!c.time){toast('请选择上线时间','info');return;}
+  if(!c.priority||+c.priority<1){toast('请输入优先级，最小值为 1','info');return;}
+  const kind=c.kind,id=c.id,r=c.r,skip=c.skip;
+  state.onCfgOpen=false;closeModal();
+  if(kind==='single'){
+    const asset=assetById(id);advance(asset,r);
+    toast((skip?'已跳过【待打标】校验并上线：':'已上线：')+asset.name+'（'+r+'）','info');render();
+  }else{
+    const {rows}=getRows();
+    batchGoCommit(rows.filter(row=>state.selected.has(row.asset.id)),skip);
+  }
 }
 
 /* ---------- Sidebar ---------- */
@@ -1710,15 +1798,16 @@ document.addEventListener('click',e=>{
   if(a==='go'){
     const asset=assetById(id);
     if(asset.statusByRegion[r]==='待打标'){
-      openModal(`<div class="warn-ico">${I.warn}</div><h3>确认跳过【待打标】校验？</h3><p>「${asset.name}」在 <b>${r}</b> 区域仍处于【待打标】状态。确认后将跳过标签校验，直接推进上线流程。</p><div class="actions"><button class="btn" data-action="closeModal">取消</button><button class="btn primary" data-action="confirmSkipTag" data-id="${id}" data-r="${r}">确认</button></div>`);
+      openModal(`<div class="warn-ico">${I.warn}</div><h3>确认跳过【待打标】校验？</h3><p><b>风险提示：跳过审核为例外操作</b><br>仅限无法机器送审且人工审核影响上线的媒资使用。继续前请人工确认【待打标】数据不存在内容风险、元数据缺失；频繁跳过将增加上线风险。</p><div class="actions"><button class="btn" data-action="closeModal">取消</button><button class="btn primary" data-action="confirmSkipTag" data-id="${id}" data-r="${r}">确认</button></div>`);
       return;
     }
     advance(asset,r);toast('已上线：'+asset.name+'（'+r+'）');render();return;
   }
-  if(a==='confirmSkipTag'){
-    const asset=assetById(id);closeModal();advance(asset,r);
-    toast('已跳过【待打标】校验并上线：'+asset.name+'（'+r+'）','info');render();return;
-  }
+  if(a==='confirmSkipTag'){openOnCfg({kind:'single',id,r,skip:true});return;}
+  if(a==='onCountryToggle'){state.onCfg.countryOpen=!state.onCfg.countryOpen;renderOnCfgModal();return;}
+  if(a==='onCountryDone'){state.onCfg.countryOpen=false;renderOnCfgModal();return;}
+  if(a==='onUtc'){state.onCfg.utc=v;return;}
+  if(a==='onCfgSubmit'){onCfgSubmit();return;}
   if(a==='down'){
     const asset=assetById(id);
     openModal(`<div class="warn-ico">${I.warn}</div><h3>确认下线该媒资？</h3><p>下线后「${asset.name}」将从 <b>${r}</b> 上新池自动剔除，仅保留在【上线记录】中。该操作不影响其他区域同媒资的上线状态。</p><div class="actions"><button class="btn" data-action="closeModal">取消</button><button class="btn danger" data-action="confirmDown" data-id="${id}" data-r="${r}">确认下线</button></div>`);
@@ -1739,16 +1828,13 @@ document.addEventListener('click',e=>{
     if(!sel.length){toast('请先选择媒资','info');return;}
     const untagged=sel.filter(row=>row.asset.statusByRegion[row.region]==='待打标').length;
     if(untagged){
-      openModal(`<div class="warn-ico">${I.warn}</div><h3>确认跳过【待打标】校验？</h3><p>本次选中的 <b>${sel.length}</b> 项媒资中，有 <b>${untagged}</b> 项为【待打标】。确认后将跳过标签校验，继续上线全部选中媒资。</p><div class="actions"><button class="btn" data-action="closeModal">取消</button><button class="btn primary" data-action="confirmSkipTagBatch">确认</button></div>`);
+      openModal(`<div class="warn-ico">${I.warn}</div><h3>确认跳过【待打标】校验？</h3><p><b>风险提示：跳过审核为例外操作</b><br>仅限无法机器送审且人工审核影响上线的媒资使用。继续前请人工确认【待打标】数据不存在内容风险、元数据缺失；频繁跳过将增加上线风险。</p><div class="actions"><button class="btn" data-action="closeModal">取消</button><button class="btn primary" data-action="confirmSkipTagBatch">确认</button></div>`);
       return;
     }
     batchGoCommit(sel);return;
   }
-  if(a==='confirmSkipTagBatch'){
-    const {rows}=getRows();
-    const sel=rows.filter(row=>state.selected.has(row.asset.id));
-    closeModal();batchGoCommit(sel,true);return;
-  }
+  if(a==='confirmSkipTagBatch'){openOnCfg({kind:'batch',skip:true});return;}
+  if(a==='onCountryPick'){const r=el.dataset.v;if(el.checked)state.onCfg.countries.add(r);else state.onCfg.countries.delete(r);renderOnCfgModal();return;}
   if(a==='batchReject'){
     const {rows}=getRows();
     const sel=rows.filter(row=>state.selected.has(row.asset.id));
@@ -2008,6 +2094,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{
   const el=e.target.closest('[data-action]');if(!el)return;
   const a=el.dataset.action;
+  if(a==='onTime'){state.onCfg.time=el.value;renderOnCfgModal();return;}
   if(a==='oaUser'){OA_USER=el.value;try{localStorage.setItem('autoLaunch.oaUser',OA_USER);}catch(e){}render();toast('已切换 OA 账号：'+oaName(OA_USER)+'，国家 tab 顺序已按该账号记忆恢复');return;}
   if(a==='fStatus'){state.status=el.value;state.selected.clear();state.page=1;render();return;}
   if(a==='fCountry'){state.fCountry=el.value;state.page=1;render();return;}
@@ -2066,6 +2153,7 @@ let st;
 document.addEventListener('input',e=>{
   const el=e.target.closest('[data-action]');if(!el)return;
   const a=el.dataset.action;
+  if(a==='onPriority'){state.onCfg.priority=el.value;return;}
   if(a==='fId'||a==='fTitle'||a==='recId'||a==='recTitle'||a==='recOperator'){
     clearTimeout(st);
     st=setTimeout(()=>{state[a]=el.value;render();},250);
